@@ -92,11 +92,20 @@ async def _send(bot: Bot, users: UserStorage, config: Config, user_data: UserDat
 
 
 async def _copy(
-    bot: Bot, users: UserStorage, user_data: UserData, group_id: int, message_ids: list[int], *, forwarded: bool
+    bot: Bot,
+    users: UserStorage,
+    user_data: UserData,
+    group_id: int,
+    message_ids: list[int],
+    *,
+    forwarded: bool,
+    final: bool = False,
 ) -> None:
     thread_id = user_data.message_thread_id
     try:
-        await relay.copy_ids(bot, users, user_data.id, message_ids, group_id, thread_id, forwarded=forwarded)
+        await relay.copy_ids(
+            bot, users, user_data.id, message_ids, group_id, thread_id, forwarded=forwarded, final=final
+        )
     except TelegramBadRequest as ex:
         # All deleted by the user (checked live, copy and forward): dropped, or the chunk would block the queue
         if "there are no messages to forward" not in ex.message:
@@ -104,19 +113,24 @@ async def _copy(
         logger.warning("User %s: %s queued message(s) were deleted", user_data.id, len(message_ids))
 
 
-# The steps are made in chats/application.py; the rest is stored after each one, so a failure repeats nothing
+# The steps are made in chats/application.py; each one done is stored, so a failure repeats nothing
 async def _send_application(bot: Bot, users: UserStorage, user_data: UserData, group_id: int, entry_id: int) -> None:
-    steps = await users.get_application(user_data.id, entry_id)
-    while steps:
-        step = steps.pop(0)
+    application = await users.get_application(user_data.id, entry_id)
+    if application is None:
+        return
+    # The topic was deleted with what had been sent there: all of it again
+    if application["thread_id"] != user_data.message_thread_id:
+        application |= {"thread_id": user_data.message_thread_id, "done": 0}
+    for step in application["steps"][application["done"] :]:
         if "html" in step:
             sent = await bot.send_message(group_id, step["html"], message_thread_id=user_data.message_thread_id)
             # A reply and a reaction to the post reach the person's copy
             if step["copy"] is not None:
                 await users.add_links(user_data.id, [step["copy"]], group_id, [sent.message_id])
         else:
-            await _copy(bot, users, user_data, group_id, step["ids"], forwarded=step["forwarded"])
-        await users.set_application(user_data.id, entry_id, steps)
+            await _copy(bot, users, user_data, group_id, step["ids"], forwarded=step["forwarded"], final=True)
+        application["done"] += 1
+        await users.set_application(user_data.id, entry_id, application)
 
 
 async def retry_queues(bot: Bot, users: UserStorage, config: Config) -> None:

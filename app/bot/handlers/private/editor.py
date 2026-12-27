@@ -10,7 +10,8 @@ from aiogram.types import CallbackQuery, Message, User
 from app.bot.chats.topic import is_group_admin
 from app.bot.commands import command_name, set_private_menu
 from app.bot.handlers.private.editor_screens import EditorCallback, Screen, Screens
-from app.bot.manager import Manager
+from app.bot.locks import UserLocks
+from app.bot.manager import Manager, answer_call
 from app.bot.rich import MESSAGE_LIMIT, html, lines, size, units
 from app.bot.run import run
 from app.config import Config
@@ -24,6 +25,9 @@ NAME = re.compile(r"/?([a-z0-9_]{1,32})")
 RESERVED = {"start", "delete", "language", "cancel", "commands"}
 MAX_COMMANDS, MAX_CHOICES, MAX_QUESTIONS = 50, 20, 30
 MAX_TITLE, MAX_DESCRIPTION, MAX_QUESTION = 64, 256, 1000
+
+# Buttons don't wait for the chat's messages, and both change what the editor waits for
+_lock = UserLocks()
 
 router = Router()
 router.message.filter(MagicData(~F.user_data.is_banned))
@@ -44,19 +48,23 @@ async def handler(message: Message, manager: Manager) -> None:
 @router.callback_query(EditorCallback.filter())
 async def handler(call: CallbackQuery, callback_data: EditorCallback, manager: Manager) -> None:
     if not await is_group_admin(manager.bot, manager.config, manager.user.id):
-        await call.answer(manager.text_message.get("editor_denied"), show_alert=True)
+        await answer_call(call, manager.text_message.get("editor_denied"))
         return
-    # Any button ends the waiting; the title of a new button is kept there until its content comes
-    waiting = await manager.commands.waiting(manager.user.id) or {}
-    await manager.commands.stop_waiting(manager.user.id)
+    async with _lock(manager.user.id):
+        # A button ends the waiting; the title of a new button is kept there until its content comes
+        waiting = await manager.commands.waiting(manager.user.id) or {}
+        await manager.commands.stop_waiting(manager.user.id)
 
-    result = await press(manager, callback_data, waiting)
-    if isinstance(result, str):
-        await call.answer(result, show_alert=True)
-        return
-    await call.answer()
-    if result and call.message:
-        await manager.edit_screen(call.message.message_id, *result)
+        result = await press(manager, callback_data, waiting)
+        if isinstance(result, str):
+            # The screen is the same, and so is its question
+            if waiting:
+                await manager.commands.wait_for(manager.user.id, waiting)
+            await answer_call(call, result)
+            return
+        await answer_call(call)
+        if result and call.message:
+            await manager.edit_screen(call.message.message_id, *result)
 
 
 # The next screen, a pop-up, or None if the answer is already in the chat
@@ -72,6 +80,10 @@ async def press(manager: Manager, data: EditorCallback, waiting: dict[str, str])
     if data.action == "kind":
         created = await commands.create(data.command, Kind(data.value))
         if created is None:
+            # Pressed twice: the same question again
+            created = await commands.find(data.command)
+            if created and waiting.get("new") and waiting["command"] == created.id:
+                return await ask(manager, created, None, waiting["for"], waiting["language"], new=True)
             return screens.get("name_taken").format(name=data.command)
         logger.info("Command /%s created by %s", created.name, manager.user.id)
         field = "questions" if created.kind is Kind.QUESTIONS else "text"
@@ -81,6 +93,8 @@ async def press(manager: Manager, data: EditorCallback, waiting: dict[str, str])
     choice = command.choice(data.choice) if command and data.choice else None
     if command is None or (data.choice and choice is None):
         await manager.send_message(*screens.registry(await commands.all()))
+        # Its question has left the chat with the old screen
+        waiting.clear()
         return screens.get("gone")
     item = choice or command
 
@@ -111,8 +125,8 @@ async def press(manager: Manager, data: EditorCallback, waiting: dict[str, str])
                 return screens.get("too_many").format(limit=MAX_CHOICES)
             return await ask(manager, command, None, "title", screens.language, new=True)
         case "choice_kind":
-            # Cancelled, or an hour has passed: the title is gone
-            if waiting.get("for") != "button" or waiting.get("command") != command.id:
+            # Cancelled, or an hour has passed: the title is gone. Pressed twice: the title is still there
+            if not waiting.get("title") or waiting["command"] != command.id:
                 return screens.choices(command)
             field = "questions" if data.value == Kind.QUESTIONS else "text"
             return await ask(manager, command, None, field, screens.language, title=waiting["title"], kind=data.value)
@@ -226,6 +240,11 @@ async def delete(manager: Manager, command: Command, choice: Choice | None) -> S
 
 # True: the message was meant for the editor
 async def take_input(manager: Manager, message: Message) -> bool:
+    async with _lock(manager.user.id):
+        return await _take_input(manager, message)
+
+
+async def _take_input(manager: Manager, message: Message) -> bool:
     waiting = await manager.commands.waiting(manager.user.id)
     if waiting is None:
         return False

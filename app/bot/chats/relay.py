@@ -31,12 +31,13 @@ async def copy_ids(
     thread_id: int | None,
     *,
     forwarded: bool,
+    final: bool = False,
 ) -> None:
     if forwarded:
         sent = await bot.forward_messages(chat_id, from_chat_id, message_ids, message_thread_id=thread_id)
     else:
         sent = await bot.copy_messages(chat_id, from_chat_id, message_ids, message_thread_id=thread_id)
-    await users.add_links(from_chat_id, message_ids, chat_id, [m.message_id for m in sent])
+    await users.add_links(from_chat_id, message_ids, chat_id, [m.message_id for m in sent], final=final)
 
 
 # Copies are the bot's own messages, so edits and /delete reach them; forwards keep their source
@@ -100,10 +101,10 @@ def input_media(message: Message) -> MediaUnion | InputMediaAnimation | None:
     return None
 
 
-# False: no pair to edit (older than the link, forwarded, deleted)
+# False: no pair to edit (older than the link, forwarded, deleted), or it is a part of a sent application
 async def edit(bot: Bot, users: UserStorage, message: Message) -> bool:
     link = await users.get_link(message.chat.id, message.message_id)
-    if link is None:
+    if link is None or await users.is_final(message.chat.id, message.message_id):
         return False
     chat_id, message_id = link
     try:

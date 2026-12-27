@@ -20,6 +20,8 @@ FORM_KEY_TTL = 30 * 24 * 60 * 60
 # Records without group_id have their topics in the group the bot first started with
 FIRST_GROUP_ID = "config:first_group_id"
 QUEUED_USERS = "users_pending"
+# Ends the link of a message that is a part of a sent application
+FINAL = ":final"
 
 
 def topic_key(message_thread_id: int) -> str:
@@ -127,14 +129,16 @@ class UserStorage:
     async def queued_users(self) -> list[int]:
         return [int(user_id) for user_id in await self.redis.smembers(QUEUED_USERS)]
 
-    # A message in the user's chat and its pair in the topic, both ways
-    async def add_links(self, from_chat_id: int, from_ids: list[int], to_chat_id: int, to_ids: list[int]) -> None:
+    # A message in the user's chat and its pair in the topic, both ways; `final`: edits don't reach the pair
+    async def add_links(
+        self, from_chat_id: int, from_ids: list[int], to_chat_id: int, to_ids: list[int], *, final: bool = False
+    ) -> None:
         # forwardMessages and copyMessages skip messages they can't send: the pairs are unknown then
         if len(from_ids) != len(to_ids):
             return
         async with self.redis.pipeline(transaction=False) as pipe:
             for from_id, to_id in zip(from_ids, to_ids, strict=True):
-                pipe.set(link_key(from_chat_id, from_id), f"{to_chat_id}:{to_id}", ex=LINK_TTL)
+                pipe.set(link_key(from_chat_id, from_id), f"{to_chat_id}:{to_id}{FINAL if final else ''}", ex=LINK_TTL)
                 pipe.set(link_key(to_chat_id, to_id), f"{from_chat_id}:{from_id}", ex=LINK_TTL)
             await pipe.execute()
 
@@ -142,8 +146,12 @@ class UserStorage:
         raw = await self.redis.get(link_key(chat_id, message_id))
         if raw is None:
             return None
-        link_chat_id, link_message_id = raw.decode().split(":")
+        link_chat_id, link_message_id = raw.decode().removesuffix(FINAL).split(":")
         return int(link_chat_id), int(link_message_id)
+
+    async def is_final(self, chat_id: int, message_id: int) -> bool:
+        raw = await self.redis.get(link_key(chat_id, message_id))
+        return raw is not None and raw.decode().endswith(FINAL)
 
     # The private chat is one window: returns the previous screen, which the new one replaces
     async def swap_window(self, user_id: int, message_id: int) -> int | None:
@@ -178,20 +186,21 @@ class UserStorage:
 
     # The form becomes a queue entry in one transaction: an application is neither lost nor sent twice
     async def submit_form(self, user_id: int, entry_id: int, steps: list[dict[str, Any]]) -> None:
+        application = {"steps": steps, "done": 0, "thread_id": None}
         async with self.lock, self.redis.pipeline(transaction=True) as pipe:
-            pipe.hset(applications_key(user_id), str(entry_id), json.dumps(steps))
+            pipe.hset(applications_key(user_id), str(entry_id), json.dumps(application))
             pipe.rpush(queue_key(user_id), f"{entry_id}:a")
             pipe.sadd(QUEUED_USERS, user_id)
             pipe.delete(form_key(user_id))
             await pipe.execute()
 
-    # What is still to be sent
-    async def get_application(self, user_id: int, entry_id: int) -> list[dict[str, Any]]:
+    # "steps", how many of them are "done", and the topic they went to, "thread_id"
+    async def get_application(self, user_id: int, entry_id: int) -> dict[str, Any] | None:
         raw = await self.redis.hget(applications_key(user_id), str(entry_id))
-        return [] if raw is None else json.loads(raw)
+        return None if raw is None else json.loads(raw)
 
-    async def set_application(self, user_id: int, entry_id: int, steps: list[dict[str, Any]]) -> None:
-        await self.redis.hset(applications_key(user_id), str(entry_id), json.dumps(steps))
+    async def set_application(self, user_id: int, entry_id: int, application: dict[str, Any]) -> None:
+        await self.redis.hset(applications_key(user_id), str(entry_id), json.dumps(application))
 
     # Each person's reaction on a paired message, so that the pair shows the latest one still set
     async def update_reaction(

@@ -15,7 +15,7 @@ from app.bot.chats.delivery import flush, report_queued
 from app.bot.commands import command_name
 from app.bot.exceptions import TopicException
 from app.bot.locks import UserLocks
-from app.bot.manager import Manager
+from app.bot.manager import Manager, answer_call
 from app.storage import Choice, Command, Form, UserData, localized
 from app.texts import TextMessage
 
@@ -81,7 +81,8 @@ async def repeat(manager: Manager) -> None:
 async def expire(manager: Manager) -> None:
     async with _lock(manager.user.id):
         form = await manager.users.get_form(manager.user.id)
-        if form is None:
+        # A button may have begun a new one meanwhile
+        if form is None or not form.expired(time.time()):
             return
         await manager.users.clear_form(manager.user.id)
     text = manager.text_message.get("form_expired")
@@ -116,6 +117,8 @@ async def take(manager: Manager, messages: list[Message]) -> Taken:
 
         form.draft += [part(m) for m in messages]
         form.updated_at = time.time()
+        # Before the messages: if one of them fails, the answer is not lost
+        await manager.users.set_form(manager.user.id, form)
         # Several pictures often come one by one, so files wait for "Next"
         if any(item.file for item in form.draft):
             await _show_files(manager, form)
@@ -128,17 +131,15 @@ async def take(manager: Manager, messages: list[Message]) -> Taken:
 async def take_edit(manager: Manager, messages: list[Message]) -> bool:
     async with _lock(manager.user.id):
         form = await manager.users.get_form(manager.user.id)
-        if form is None:
+        if form is None or form.expired(time.time()):
             return False
+        # The whole part: a text can be edited into a photo
         edited = {m.message_id: part(m) for m in messages}
-        found = [item for answer in [*form.answers, form.draft] for item in answer if item.id in edited]
-        if not found:
+        before = [*form.answers, form.draft]
+        if not any(item.id in edited for answer in before for item in answer):
             return False
-        before = [item.html for item in found]
-        for item in found:
-            item.html = edited[item.id].html
-        # An edited caption goes with its file
-        if [item.html for item in found] != before:
+        *form.answers, form.draft = [[edited.get(item.id, item) for item in answer] for answer in before]
+        if [*form.answers, form.draft] != before:
             await manager.users.set_form(manager.user.id, form)
             if form.at_check:
                 await _show(manager, form)
@@ -146,15 +147,18 @@ async def take_edit(manager: Manager, messages: list[Message]) -> bool:
 
 
 async def press(manager: Manager, user_data: UserData, call: CallbackQuery, data: FormCallback) -> None:
+    assert call.message is not None, "only inline messages have none"
+    # Not the last of form.screen: the bot does not know a message if Telegram's answer about it was lost
+    pressed = call.message.message_id
     async with _lock(manager.user.id):
         form = await manager.users.get_form(manager.user.id)
         if form is None or form.token != data.token or form.expired(time.time()):
-            await call.answer(manager.text_message.get("form_over"), show_alert=True)
+            await answer_call(call, manager.text_message.get("form_over"))
             return
         if data.action == "restart" and form.at_check:
             await _restart(manager, call, form)
             return
-        await call.answer()
+        await answer_call(call)
 
         if data.action == "next" and form.draft and data.index == form.position:
             await _accept(manager, form)
@@ -164,19 +168,20 @@ async def press(manager: Manager, user_data: UserData, call: CallbackQuery, data
         elif not form.at_check:
             return
         elif data.action == "change":
-            await _edit_buttons(manager, form, "form_pick", _pick_markup(manager, form))
+            await _edit(manager, pressed, "form_pick", _pick_markup(manager, form))
         elif data.action == "back":
-            await _edit_buttons(manager, form, "form_check", _check_markup(manager, form))
+            await _edit(manager, pressed, "form_check", _check_markup(manager, form))
         elif data.action == "pick" and 0 <= data.index < len(form.questions):
             form.changing = data.index
-            await _delete(manager, form.screen.pop())
+            form.screen = [message_id for message_id in form.screen if message_id != pressed]
+            await _delete(manager, pressed)
             await _show(manager, form)
         elif data.action == "send" and form.preview:
             await manager.users.clear_form(manager.user.id)
-            await _edit(manager, form.screen[-1], "form_preview_sent", None)
+            await _edit(manager, pressed, "form_preview_sent", None)
             return
         elif data.action == "send":
-            await _submit(manager, form)
+            await _submit(manager, form, pressed)
     if data.action == "send":
         await _deliver(manager, user_data)
 
@@ -211,9 +216,9 @@ async def _restart(manager: Manager, call: CallbackQuery, form: Form) -> None:
     choice = command.choice(form.choice_id) if command and form.choice_id else None
     hidden = command is None or not (command.visible or form.preview)
     if command is None or hidden or (form.choice_id and choice is None):
-        await call.answer(manager.text_message.get("command_unavailable"), show_alert=True)
+        await answer_call(call, manager.text_message.get("command_unavailable"))
         return
-    await call.answer()
+    await answer_call(call)
     await _clear_screen(manager, form)
     language = form.language if form.preview else manager.text_message.language_code
     await _start(manager, command, choice, language, form.preview)
@@ -262,6 +267,8 @@ async def _show_check(manager: Manager, form: Form) -> None:
     await _clear_screen(manager, form)
     for text in post(form, manager.text_message):
         form.screen.append(await manager.answer(text))
+        # One by one: a screen shown in part is still replaced by the next one
+        await manager.users.set_form(manager.user.id, form)
     form.screen.append(await manager.answer(manager.text_message.get("form_check"), _check_markup(manager, form)))
     await manager.users.set_form(manager.user.id, form)
 
@@ -272,11 +279,13 @@ async def _clear_screen(manager: Manager, form: Form) -> None:
     form.screen = []
 
 
-async def _submit(manager: Manager, form: Form) -> None:
-    *copies, buttons = form.screen
+async def _submit(manager: Manager, form: Form, buttons: int) -> None:
+    copies = [message_id for message_id in form.screen if message_id != buttons]
     group_texts = TextMessage(manager.config.bot.GROUP_LANGUAGE)
     await manager.users.submit_form(manager.user.id, buttons, steps(form, group_texts, copies))
-    await _edit(manager, buttons, "form_sent", None)
+    # The application is in the queue: nothing may stop its delivery now
+    with suppress(TelegramAPIError):
+        await _edit(manager, buttons, "form_sent", None)
 
 
 async def _deliver(manager: Manager, user_data: UserData) -> None:
@@ -285,10 +294,6 @@ async def _deliver(manager: Manager, user_data: UserData) -> None:
     except (TopicException, TelegramAPIError) as ex:
         await manager.answer(manager.text_message.get("message_queued"))
         report_queued(ex, user_data.id, "application")
-
-
-async def _edit_buttons(manager: Manager, form: Form, text_code: str, markup: Markup) -> None:
-    await _edit(manager, form.screen[-1], text_code, markup)
 
 
 async def _edit(manager: Manager, message_id: int, text_code: str, markup: Markup | None) -> None:

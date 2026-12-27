@@ -74,10 +74,8 @@ class World:
         shown_id = self.telegram.show(user_id, text, from_bot=False)
         if reply_to is not None:
             replied = self.telegram.chats[user_id][reply_to]
-            author = BOT if replied.from_bot else None
-            content["reply_to_message"] = self.message(user_id, reply_to, text=replied.text).model_copy(
-                update={"from_user": author}
-            )
+            message = self.message(user_id, reply_to, text=replied.text)
+            content["reply_to_message"] = message.model_copy(update={"from_user": BOT}) if replied.from_bot else message
         await self.feed(message=self.message(user_id, shown_id, text=text, **content))
         return shown_id
 

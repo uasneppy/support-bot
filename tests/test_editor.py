@@ -1,8 +1,8 @@
 import asyncio
 
 import pytest
-from aiogram.exceptions import TelegramNetworkError
-from aiogram.methods import GetChatMember
+from aiogram.exceptions import TelegramBadRequest, TelegramNetworkError
+from aiogram.methods import AnswerCallbackQuery, GetChatMember
 from aiogram.types import MessageEntity
 
 from app.storage import Command, Kind
@@ -455,3 +455,108 @@ async def test_two_admins_change_different_parts(world: World) -> None:
 
     rules = await command(world, "rules")
     assert (rules.text, rules.description) == ({"en": "New"}, {"en": "New description"})
+
+
+@pytest.mark.parametrize("at_once", [True, False])
+async def test_the_kind_is_pressed_twice(world: World, at_once: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    create = world.commands.create
+
+    # The second press comes before the first one has asked its question
+    async def slow(name: str, kind: Kind) -> Command | None:
+        created = await create(name, kind)
+        await asyncio.sleep(0.01)
+        return created
+
+    monkeypatch.setattr(world.commands, "create", slow)
+
+    async def twice(title: str) -> None:
+        button = world.button(ANN, title)
+        if at_once:
+            await asyncio.gather(world.press(ANN, *button), world.press(ANN, *button))
+            return
+        await world.press(ANN, *button)
+        await world.press(ANN, *button)
+
+    await world.say(ANN, "/commands")
+    await world.tap(ANN, t("button_new"))
+    await world.say(ANN, "join")
+    await twice(t("do_chooser"))
+    await world.say(ANN, "Which chat?")
+    await world.say(ANN, "Join a chat")
+    await world.tap(ANN, t("button_choices"))
+    await world.tap(ANN, t("button_add"))
+    await world.say(ANN, "Art")
+    await twice(t("do_text"))
+    await world.say(ANN, "Closed for now")
+
+    join = await command(world, "join")
+    assert join.text == {"en": "Which chat?"}
+    assert [(choice.title, choice.text) for choice in join.choices] == [({"en": "Art"}, {"en": "Closed for now"})]
+    assert world.telegram.alerts == []
+    assert await world.topic(ANN) == []
+
+
+async def test_a_pop_up_leaves_the_question_open(world: World) -> None:
+    await create(world, "join", "chooser", "Which chat?", "Join a chat")
+    show = world.button(ANN, t("button_show"))
+    await world.tap(ANN, t("button_rename"))
+
+    await world.press(ANN, *show)
+    assert t("missing_choices") in world.telegram.alerts[-1]
+    await world.say(ANN, "enter")
+
+    assert await world.commands.find("enter") is not None
+
+
+async def test_a_question_goes_away_with_its_screen(world: World) -> None:
+    rules = await world.text_command("rules")
+    await world.text_command("about")
+    await open_command(world, "rules")
+    old = world.button(ANN, t("button_hide"))
+    await world.tap(ANN, t("button_back"))
+    await world.tap(ANN, "/about · " + t("kind_text"))
+    await world.tap(ANN, t("button_rename"))
+    await world.commands.delete(rules.id)
+
+    await world.press(ANN, *old)
+    assert world.telegram.alerts == [t("gone")]
+    assert world.chat(ANN)[-1] == t("list")
+    await world.say(ANN, "hello")
+
+    assert await world.topic(ANN) == ["hello"]
+    assert await world.commands.find("about") is not None
+
+
+async def test_an_answer_goes_to_the_latest_question(world: World) -> None:
+    await world.text_command("rules", "Be kind")
+    await world.questionnaire("survey", "City?", "Works?")
+    await world.say(ANN, "/start")
+    start = world.button(ANN, "About survey")
+
+    async def wait() -> None:
+        await open_command(world, "rules")
+        await world.tap(ANN, t("button_text"))
+        await world.tap(ANN, f"✓ {EN.get('language')}")
+
+    await wait()
+    await world.press(ANN, *start)
+    await world.send_photos(ANN, "one")
+    button = world.button(ANN, EN.get("form_next"))
+    await wait()
+    await world.press(ANN, *button)
+    await world.say(ANN, "None yet")
+
+    assert (await command(world, "rules")).text == {"en": "Be kind"}
+    form = await world.users.get_form(ANN)
+    assert form is not None
+    assert form.at_check
+
+
+async def test_the_editor_redraws_after_an_old_press(world: World) -> None:
+    await world.say(ANN, "/commands")
+    too_old = TelegramBadRequest(None, "Bad Request: query is too old")  # type: ignore[arg-type]
+    world.telegram.fail_next(AnswerCallbackQuery, too_old)
+
+    await world.tap(ANN, t("button_new"))
+
+    assert world.chat(ANN)[-1] == t("ask_name")

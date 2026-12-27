@@ -1,9 +1,11 @@
 import asyncio
 import re
+from typing import Any
 
 import pytest
-from aiogram.exceptions import TelegramNetworkError
-from aiogram.methods import SendMessage
+from aiogram.exceptions import TelegramBadRequest, TelegramNetworkError
+from aiogram.methods import AnswerCallbackQuery, DeleteMessage, EditMessageText, SendMessage, TelegramMethod
+from aiogram.types import PhotoSize
 
 from app.bot.chats.delivery import retry_queue
 from app.storage import Form
@@ -15,6 +17,13 @@ EN, UK = TextMessage("en"), TextMessage("uk")
 SEND, CHANGE, RESTART = EN.get("form_send"), EN.get("form_change"), EN.get("form_restart")
 NEXT, KEEP, BACK = EN.get("form_next"), EN.get("form_keep"), EN.get("form_back")
 THREE_DAYS = 3 * 24 * 60 * 60
+PHOTO = [PhotoSize(file_id="2", file_unique_id="2", width=1, height=1)]
+
+
+# The developer gets the same error once in 10 minutes, so every test has its own
+def lost(world: World, method: type[TelegramMethod[Any]], text: str) -> None:
+    world.telegram.fail_next(method, TelegramNetworkError(None, text))  # type: ignore[arg-type]
+    world.expected_errors = [f"[document] <b>TelegramNetworkError</b>: <code>HTTP Client says - {text}</code>"]
 
 
 def question(number: int, total: int, text: str) -> str:
@@ -423,3 +432,142 @@ async def test_long_answers_are_sent_whole(world: World, length: int) -> None:
     posts = await world.topic(ANN)
     assert sum(post.count("😀") for post in posts) == length // 2
     assert sum(post.count("ж") for post in posts) == length
+
+
+@pytest.mark.parametrize("method", [SendMessage, DeleteMessage])
+async def test_a_file_is_kept_when_its_note_fails(world: World, method: type[TelegramMethod[Any]]) -> None:
+    await world.questionnaire("survey", "Works?")
+    await world.say(ANN, "/survey")
+    await world.send_photos(ANN, "one")
+    lost(world, method, f"note {method.__name__}")
+
+    await world.send_photos(ANN, "two")
+    await world.send_photos(ANN, "three")
+    await world.tap(ANN, NEXT)
+    await world.tap(ANN, SEND)
+
+    assert (await world.topic(ANN))[1:] == ["one", "two", "three"]
+
+
+async def test_a_button_pressed_long_ago_still_works(world: World) -> None:
+    await world.join()
+    await world.say(ANN, "/join")
+    too_old = TelegramBadRequest(None, "Bad Request: query is too old")  # type: ignore[arg-type]
+    world.telegram.fail_next(AnswerCallbackQuery, too_old)
+    await world.tap(ANN, "🐾 Furry")
+    await world.say(ANN, "fox")
+
+    world.telegram.fail_next(AnswerCallbackQuery, too_old)
+    await world.tap(ANN, RESTART)
+    await world.say(ANN, "wolf")
+    world.telegram.fail_next(AnswerCallbackQuery, too_old)
+    await world.tap(ANN, SEND)
+
+    [post] = await world.topic(ANN)
+    assert answers(post) == ["Fursona?\nwolf"]
+
+
+async def test_a_text_edited_into_a_photo_stays_in_the_answer(world: World) -> None:
+    await world.questionnaire("survey", "Works?", "City?")
+    await world.say(ANN, "/survey")
+    [first, _] = await fill(world, "soon", "Lviv")
+
+    world.telegram.chats[ANN][first].text = "photo"
+    await world.feed(edited_message=world.message(ANN, first, photo=PHOTO))
+    await world.tap(ANN, SEND)
+
+    post, photo = await world.topic(ANN)
+    assert answers(post)[0] == "Works?\n" + UK.get("application_files").format(count=1)
+    assert photo == "photo"
+
+
+async def test_a_sent_file_can_be_deleted_but_not_changed(world: World) -> None:
+    await world.questionnaire("survey", "Works?")
+    await world.say(ANN, "/survey")
+    [photo] = await world.send_photos(ANN, "one")
+    await world.tap(ANN, NEXT)
+    await world.tap(ANN, SEND)
+
+    await world.feed(edited_message=world.message(ANN, photo, photo=PHOTO))
+    assert world.chat(ANN)[-1] == EN.get("message_edited")
+    assert (await world.topic(ANN))[1:] == ["one"]
+
+    await world.say(ANN, "/delete", reply_to=photo)
+    assert (await world.topic(ANN))[1:] == []
+
+
+# Telegram got the message with the buttons, but its answer with the ID was lost
+async def test_buttons_work_when_their_message_is_not_known(world: World) -> None:
+    await world.questionnaire("survey", "A?")
+    await world.say(ANN, "/survey")
+    await world.say(ANN, "a")
+    unsaved = await form(world)
+    unsaved.screen = unsaved.screen[:-1]
+    await world.users.set_form(ANN, unsaved)
+
+    await world.tap(ANN, CHANGE)
+    await world.tap(ANN, BACK)
+    await world.tap(ANN, SEND)
+
+    assert len(await world.topic(ANN)) == 1
+    assert world.chat(ANN)[-1] == EN.get("form_sent")
+
+
+async def test_the_check_screen_is_remembered_message_by_message(world: World) -> None:
+    await world.questionnaire("survey", "A?")
+    await world.say(ANN, "/survey")
+    world.expected_errors = ["[document] <b>TelegramNetworkError</b>: <code>HTTP Client says - check screen</code>"]
+    original = world.telegram.on_SendMessage
+
+    def no_buttons(bot: Any, method: SendMessage) -> Any:
+        if method.reply_markup:
+            raise TelegramNetworkError(method, "check screen")
+        return original(bot, method)
+
+    world.telegram.on_SendMessage = no_buttons  # type: ignore[method-assign]
+    await world.say(ANN, "a")
+    world.telegram.on_SendMessage = original  # type: ignore[method-assign]
+    await world.say(ANN, "hello?")
+
+    # The half that was shown is replaced, not doubled
+    assert sum("A?\na" in text for text in world.chat(ANN)) == 1
+    assert world.buttons(ANN) == [SEND, CHANGE, RESTART]
+
+
+async def test_an_application_is_delivered_though_the_note_about_it_fails(world: World) -> None:
+    await world.questionnaire("survey", "A?")
+    await world.say(ANN, "/survey")
+    await world.say(ANN, "a")
+    world.telegram.fail_next(EditMessageText, TelegramNetworkError(None, "sent"))  # type: ignore[arg-type]
+
+    await world.tap(ANN, SEND)
+
+    assert len(await world.topic(ANN)) == 1
+
+
+async def test_a_new_questionnaire_is_not_taken_for_the_expired_one(world: World) -> None:
+    await world.questionnaire("survey", "A?")
+    await world.say(ANN, "/start")
+    await world.say(ANN, "/survey")
+    await make_old(world)
+    # The topic is still being created when the person presses the button
+    world.telegram.delays = [0.02]
+    late = asyncio.create_task(world.say(ANN, "hello"))
+    await asyncio.sleep(0.005)
+
+    await asyncio.gather(late, world.tap(ANN, "About survey"))
+
+    assert await world.topic(ANN) == ["hello"]
+    assert not (await form(world)).expired((await form(world)).updated_at)
+    assert not any(text.startswith(EN.get("form_expired")) for text in world.chat(ANN))
+
+
+async def test_an_edit_of_an_expired_answer_is_not_swallowed(world: World) -> None:
+    await world.questionnaire("survey", "A?", "B?")
+    await world.say(ANN, "/survey")
+    first = await world.say(ANN, "a")
+    await make_old(world)
+
+    await world.edit(ANN, first, "aa")
+
+    assert world.chat(ANN)[-1] == EN.get("message_edited")

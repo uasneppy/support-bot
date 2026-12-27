@@ -5,7 +5,7 @@ from aiogram.types import CallbackQuery
 from app.bot import forms
 from app.bot.chats.topic import is_group_admin
 from app.bot.forms import FormCallback
-from app.bot.manager import Manager
+from app.bot.manager import Manager, answer_call
 from app.bot.run import RunCallback, run
 from app.storage import UserData
 
@@ -25,13 +25,16 @@ async def handler(call: CallbackQuery, callback_data: RunCallback, manager: Mana
         hidden = command is None or not command.visible
     # Changed after the message with the button was sent
     if command is None or hidden or (callback_data.choice and choice is None):
-        await call.answer(manager.text_message.get("command_unavailable"), show_alert=True)
+        await answer_call(call, manager.text_message.get("command_unavailable"))
         return
-    await call.answer()
+    await answer_call(call)
+    # The next message answers what the button asks, not what the editor asked before
+    await manager.commands.stop_waiting(manager.user.id)
     await run(manager, command, choice, callback_data.preview)
 
 
 @router.callback_query(FormCallback.filter())
 @flags.rate_limit(1)
 async def handler(call: CallbackQuery, callback_data: FormCallback, manager: Manager, user_data: UserData) -> None:
+    await manager.commands.stop_waiting(manager.user.id)
     await forms.press(manager, user_data, call, callback_data)

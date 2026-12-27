@@ -6,7 +6,7 @@ from aiogram.utils.text_decorations import html_decoration
 
 # Telegram counts the text of a message without its formatting
 MESSAGE_LIMIT = 4096
-NUMBER = re.compile(r"\s*(?:\d{1,2}[.)](?:\s+|$))?")
+NUMBER = re.compile(r"\s*(?:\d{1,2}[.)](?!\d)\s*)?")
 
 
 # Telegram counts in UTF-16 units: an emoji is two of them

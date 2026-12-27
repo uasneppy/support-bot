@@ -104,6 +104,21 @@ async def test_an_application_goes_to_a_new_topic_if_the_old_one_was_deleted(
     assert await topic(telegram, users) == ["post", "photo"]
 
 
+async def test_a_topic_deleted_halfway_gets_the_whole_application_again(
+    telegram: FakeTelegram, users: UserStorage, bot: Bot, config: Config, send: Callable[[], Awaitable[None]]
+) -> None:
+    photo, copy = says(telegram, "photo", "copy")
+    await users.submit_form(USER, copy, [{"html": "one", "copy": copy}, {"html": "two", "copy": None}, files(photo)])
+    telegram.fail_next(CopyMessages, TelegramNetworkError(None, "down"))  # type: ignore[arg-type]
+    with pytest.raises(TelegramNetworkError):
+        await send()
+    telegram.threads.clear()
+
+    await retry_queue(bot, users, config, USER)
+
+    assert await topic(telegram, users) == ["one", "two", "photo"]
+
+
 async def test_the_post_and_the_copy_are_a_pair(
     telegram: FakeTelegram, users: UserStorage, send: Callable[[], Awaitable[None]]
 ) -> None:

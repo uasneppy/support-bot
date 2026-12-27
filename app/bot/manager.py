@@ -3,8 +3,8 @@ from contextlib import suppress
 from typing import Any
 
 from aiogram import Bot
-from aiogram.exceptions import TelegramBadRequest
-from aiogram.types import BufferedInputFile, InlineKeyboardMarkup, Message, User
+from aiogram.exceptions import TelegramAPIError, TelegramBadRequest
+from aiogram.types import BufferedInputFile, CallbackQuery, InlineKeyboardMarkup, Message, User
 
 from app.config import Config
 from app.storage import CommandStorage, UserStorage
@@ -29,6 +29,12 @@ _background: set[asyncio.Task[None]] = set()
 async def safe_delete(message: Message) -> None:
     with suppress(TelegramBadRequest):
         await message.delete()
+
+
+# Telegram takes no answer to a button pressed a while ago ("query is too old"); what the button does is still done
+async def answer_call(call: CallbackQuery, alert: str | None = None) -> None:
+    with suppress(TelegramAPIError):
+        await call.answer(alert, show_alert=alert is not None)
 
 
 # In the background: a handler that waits holds up the next updates of its chat, they are handled in order

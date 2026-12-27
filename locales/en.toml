@@ -344,7 +344,7 @@ It cannot be restored."""
 editor_cancelled = """
 🗂 <b>Editing stopped</b>
 
-Nothing was changed. The registry: /commands"""
+What was saved before remains on file. The registry: /commands"""
 
 editor_gone = "It no longer exists. Someone has already deleted it."
 editor_text_only = "Send it as a text message."

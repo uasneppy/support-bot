@@ -25,7 +25,13 @@ def test_a_line_after_emoji_is_whole() -> None:
 
 
 def test_numbers_and_empty_lines_are_dropped() -> None:
-    assert lines(message("1. a\n\n  2) <b>\n2024 рік\n1.5 x?")) == ["a", "&lt;b&gt;", "2024 рік", "1.5 x?"]
+    assert lines(message("1. a\n\n  2) <b>\n3.c\n4.\n2024 рік\n1.5 x?")) == [
+        "a",
+        "&lt;b&gt;",
+        "c",
+        "2024 рік",
+        "1.5 x?",
+    ]
 
 
 def test_formatting_starts_inside_the_number() -> None:

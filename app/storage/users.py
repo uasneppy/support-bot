@@ -6,7 +6,7 @@ from typing import Any
 
 from redis.asyncio import Redis
 
-from .models import UserData
+from .models import Form, UserData
 
 USERS = "users"
 
@@ -14,6 +14,8 @@ USERS = "users"
 LINK_TTL = 30 * 24 * 60 * 60
 # An unanswered captcha is kept a day; it expires after captcha.TTL anyway
 CAPTCHA_KEY_TTL = 24 * 60 * 60
+# A questionnaire expires earlier, models.FORM_TTL; until then the person can still be told about it
+FORM_KEY_TTL = 30 * 24 * 60 * 60
 
 # Records without group_id have their topics in the group the bot first started with
 FIRST_GROUP_ID = "config:first_group_id"
@@ -42,6 +44,14 @@ def window_key(user_id: int) -> str:
 
 def captcha_key(user_id: int) -> str:
     return f"captcha:{user_id}"
+
+
+def form_key(user_id: int) -> str:
+    return f"form:{user_id}"
+
+
+def applications_key(user_id: int) -> str:
+    return f"applications:{user_id}"
 
 
 class UserStorage:
@@ -90,7 +100,8 @@ class UserStorage:
                 await self.redis.hset(topic_key(record["message_thread_id"]), str(user_id), "1")
         return await self.get_user(user_id)
 
-    # Undelivered messages: "{id}", or "{id}:f" for a forwarded one; QUEUED_USERS lists who has a queue
+    # Undelivered messages: "{id}", "{id}:f" for a forwarded one, "{id}:a" for an application, whose steps are stored
+    # apart and whose ID is the ID of the person's copy; QUEUED_USERS lists who has a queue
     async def queue_add(self, user_id: int, entries: list[str]) -> None:
         async with self.lock:
             await self.redis.rpush(queue_key(user_id), *entries)
@@ -103,12 +114,14 @@ class UserStorage:
         async with self.lock:
             for entry in entries:
                 await self.redis.lrem(queue_key(user_id), 1, entry)
+                if entry.endswith(":a"):
+                    await self.redis.hdel(applications_key(user_id), entry.partition(":")[0])
             if not await self.redis.exists(queue_key(user_id)):
                 await self.redis.srem(QUEUED_USERS, user_id)
 
     async def queue_clear(self, user_id: int) -> None:
         async with self.lock:
-            await self.redis.delete(queue_key(user_id))
+            await self.redis.delete(queue_key(user_id), applications_key(user_id))
             await self.redis.srem(QUEUED_USERS, user_id)
 
     async def queued_users(self) -> list[int]:
@@ -152,6 +165,33 @@ class UserStorage:
 
     async def clear_captcha(self, user_id: int) -> None:
         await self.redis.delete(captcha_key(user_id))
+
+    async def set_form(self, user_id: int, form: Form) -> None:
+        await self.redis.set(form_key(user_id), json.dumps(asdict(form)), ex=FORM_KEY_TTL)
+
+    async def get_form(self, user_id: int) -> Form | None:
+        raw = await self.redis.get(form_key(user_id))
+        return None if raw is None else Form.from_record(json.loads(raw))
+
+    async def clear_form(self, user_id: int) -> bool:
+        return bool(await self.redis.delete(form_key(user_id)))
+
+    # The form becomes a queue entry in one transaction: an application is neither lost nor sent twice
+    async def submit_form(self, user_id: int, entry_id: int, steps: list[dict[str, Any]]) -> None:
+        async with self.lock, self.redis.pipeline(transaction=True) as pipe:
+            pipe.hset(applications_key(user_id), str(entry_id), json.dumps(steps))
+            pipe.rpush(queue_key(user_id), f"{entry_id}:a")
+            pipe.sadd(QUEUED_USERS, user_id)
+            pipe.delete(form_key(user_id))
+            await pipe.execute()
+
+    # What is still to be sent
+    async def get_application(self, user_id: int, entry_id: int) -> list[dict[str, Any]]:
+        raw = await self.redis.hget(applications_key(user_id), str(entry_id))
+        return [] if raw is None else json.loads(raw)
+
+    async def set_application(self, user_id: int, entry_id: int, steps: list[dict[str, Any]]) -> None:
+        await self.redis.hset(applications_key(user_id), str(entry_id), json.dumps(steps))
 
     # Each person's reaction on a paired message, so that the pair shows the latest one still set
     async def update_reaction(

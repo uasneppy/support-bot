@@ -151,6 +151,9 @@ message_not_sent = """
 
 Telegram did not accept the message."""
 
+# A pop-up, without formatting
+command_unavailable = "This service is no longer available. No reason was filed."
+
 # A questionnaire sent to the topic, and its copy in the person's chat
 application_title = "📋 <b>Application:</b> {title}"
 application_files = "📎 <i>Files below: {count}</i>"

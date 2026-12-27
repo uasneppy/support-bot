@@ -1,0 +1,23 @@
+from aiogram import F, Router, flags
+from aiogram.filters import MagicData
+from aiogram.types import CallbackQuery
+
+from app.bot.manager import Manager
+from app.bot.run import RunCallback, run
+
+# Buttons of the commands made by admins
+router = Router()
+router.callback_query.filter(MagicData(~F.user_data.is_banned), MagicData(F.user_data.is_verified))
+
+
+@router.callback_query(RunCallback.filter())
+@flags.rate_limit(1)
+async def handler(call: CallbackQuery, callback_data: RunCallback, manager: Manager) -> None:
+    command = await manager.commands.get(callback_data.command)
+    choice = command.choice(callback_data.choice) if command else None
+    # Changed after the message with the button was sent
+    if command is None or not command.visible or (callback_data.choice and choice is None):
+        await call.answer(manager.text_message.get("command_unavailable"), show_alert=True)
+        return
+    await call.answer()
+    await run(manager, command, choice)

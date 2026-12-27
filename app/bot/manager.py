@@ -6,7 +6,8 @@ from aiogram import Bot
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import BufferedInputFile, InlineKeyboardMarkup, Message, User
 
-from app.storage import UserStorage
+from app.config import Config
+from app.storage import CommandStorage, UserStorage
 from app.texts import TextMessage
 
 # The text of an old screen that can't be deleted any more
@@ -46,9 +47,16 @@ def delete_later(*messages: Message, delay: float = 5) -> None:
 class Manager:
     def __init__(self, data: dict[str, Any], language_code: str | None) -> None:
         self.bot: Bot = data["bot"]
+        self.config: Config = data["config"]
         self.users: UserStorage = data["users"]
+        self.commands: CommandStorage = data["custom_commands"]
         self.user: User = data["event_from_user"]
         self.text_message = TextMessage(language_code)
+
+    # Stays in the chat, unlike a screen
+    async def answer(self, text: str, reply_markup: InlineKeyboardMarkup | None = None) -> int:
+        message = await self.bot.send_message(chat_id=self.user.id, text=text, reply_markup=reply_markup)
+        return message.message_id
 
     async def send_message(self, text: str, reply_markup: InlineKeyboardMarkup | None = None) -> None:
         message = await self.bot.send_message(chat_id=self.user.id, text=text, reply_markup=reply_markup)

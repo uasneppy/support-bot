@@ -9,6 +9,7 @@ from app.bot.chats import relay
 from app.bot.chats.delivery import deliver, queue_entry, queued_message_ids
 from app.bot.exceptions import TopicException
 from app.bot.manager import Manager, delete_later
+from app.bot.run import command_name, run
 from app.config import Config
 from app.storage import UserData, UserStorage
 
@@ -46,7 +47,26 @@ async def handle_incoming_message(
     manager: Manager,
     album: list[Message] | None = None,
 ) -> None:
-    await send_to_topic(message, album or [message], bot, config, users, user_data, manager)
+    await incoming(message, album or [message], bot, config, users, user_data, manager)
+
+
+# Everything that is not a built-in command. Decided here and not in filters: they run before the chat's earlier
+# messages are handled
+async def incoming(
+    message: Message,
+    messages: list[Message],
+    bot: Bot,
+    config: Config,
+    users: UserStorage,
+    user_data: UserData,
+    manager: Manager,
+) -> None:
+    name = command_name(message, (await bot.me()).username)
+    command = await manager.commands.find(name) if name else None
+    if command and command.visible:
+        await run(manager, command)
+        return
+    await send_to_topic(message, messages, bot, config, users, user_data, manager)
 
 
 # What can't be delivered now waits in the queue for the background retry or the user's next message

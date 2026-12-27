@@ -151,6 +151,9 @@ message_not_sent = """
 
 Telegram не прийняв повідомлення."""
 
+# A pop-up, without formatting
+command_unavailable = "Ця послуга більше недоступна. Причину не задокументовано."
+
 # A questionnaire sent to the topic, and its copy in the person's chat
 application_title = "📋 <b>Анкета:</b> {title}"
 application_files = "📎 <i>Файлів нижче: {count}</i>"

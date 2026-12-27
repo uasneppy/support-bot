@@ -1,6 +1,7 @@
 import asyncio
 import logging
 from contextlib import suppress
+from typing import Any
 
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
@@ -15,7 +16,7 @@ from app.bot.middlewares import register_middlewares
 from app.bot.middlewares.chat_order import ChatOrder
 from app.bot.middlewares.retry_after import RetryMiddleware
 from app.config import Config, load_config
-from app.storage import UserStorage
+from app.storage import CommandStorage, UserStorage
 from app.texts import SUPPORTED_LANGUAGES
 
 logger = logging.getLogger(__name__)
@@ -23,8 +24,21 @@ logger = logging.getLogger(__name__)
 SHUTDOWN_WAIT = 8
 
 
-async def on_startup(dispatcher: Dispatcher, bot: Bot, config: Config, users: UserStorage) -> None:
-    await commands.setup(bot, config)
+# `data` goes to the handlers: config, users and custom_commands
+def create_dispatcher(**data: Any) -> Dispatcher:
+    # No FSM: what the bot waits for from a user (the captcha, an answer) is stored next to the user
+    dp = Dispatcher(disable_fsm=True, **data)
+    dp.startup.register(on_startup)
+    dp.shutdown.register(on_shutdown)
+    include_routers(dp)
+    register_middlewares(dp)
+    return dp
+
+
+async def on_startup(
+    dispatcher: Dispatcher, bot: Bot, config: Config, users: UserStorage, custom_commands: CommandStorage
+) -> None:
+    await commands.setup(bot, config, custom_commands)
     dispatcher["queue_retry"] = asyncio.create_task(delivery.retry_queues(bot, users, config))
     logger.info("Group %s, languages %s", config.bot.GROUP_ID, ", ".join(SUPPORTED_LANGUAGES))
 
@@ -62,12 +76,7 @@ async def main() -> None:
     users = UserStorage(redis)
     await users.init_first_group_id(config.bot.GROUP_ID)
 
-    # No FSM: the bot has no states, its window and captcha live in UserStorage
-    dp = Dispatcher(disable_fsm=True, config=config, users=users)
-    dp.startup.register(on_startup)
-    dp.shutdown.register(on_shutdown)
-    include_routers(dp)
-    register_middlewares(dp)
+    dp = create_dispatcher(config=config, users=users, custom_commands=CommandStorage(redis))
 
     await bot.delete_webhook()
     await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())

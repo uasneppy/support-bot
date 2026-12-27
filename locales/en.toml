@@ -151,8 +151,76 @@ message_not_sent = """
 
 Telegram did not accept the message."""
 
-# A pop-up, without formatting
+# A questionnaire. The buttons are plain text
+form_question = """
+<b>{number} of {total}</b>
+
+{question}"""
+
+form_cancel_hint = "<i>/cancel stops the questionnaire.</i>"
+
+form_files = """
+📎 <b>Exhibits received: {count}</b>
+
+Send more, or go on."""
+
+form_check = """
+🔎 <b>Final inspection</b>
+
+Check your answers above. To correct one, edit your message or use the button. Nothing reaches the supervisors until you send it."""
+
+form_pick = """
+✏️ <b>Correction</b>
+
+Which answer needs it?"""
+
+form_next = "Next"
+form_keep = "Keep the old answer"
+form_send = "Send"
+form_change = "Change an answer"
+form_restart = "Start over"
+form_back = "Back"
+
+form_sent = """
+✅ <b>Application filed</b>
+
+The supervisors will read it when they can."""
+
+form_cancelled = """
+🗑 <b>Questionnaire discarded</b>
+
+Your answers were not passed on. The supervisors still take ordinary messages."""
+
+nothing_to_cancel = """
+🗂 <b>Nothing to cancel</b>
+
+There is no questionnaire in progress."""
+
+form_expired = """
+⌛ <b>The questionnaire expired</b>
+
+Three days passed without an answer. Your last message went to the supervisors as an ordinary one."""
+
+form_start_again = "To begin again, send /{command}"
+
+form_not_sent = """
+⚠️ <b>Message not passed on</b>
+
+All questions are answered. Send the application or /cancel it, then write to the supervisors."""
+
+form_unknown_command = """
+⚠️ <b>No such command</b>
+
+It was not recorded as an answer."""
+
+form_unsupported = """
+⚠️ <b>Not accepted</b>
+
+I cannot attach this. Send text, a photo or a file."""
+
+# Pop-ups, without formatting
 command_unavailable = "This service is no longer available. No reason was filed."
+form_over = "This questionnaire is closed."
 
 # A questionnaire sent to the topic, and its copy in the person's chat
 application_title = "📋 <b>Application:</b> {title}"

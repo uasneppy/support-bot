@@ -30,7 +30,7 @@ def commands(redis: FakeAsyncRedis) -> CommandStorage:
 def config() -> Config:
     # The group and the people in the tests speak different languages
     bot = BotConfig(
-        TOKEN="1:token", DEV_ID=5, GROUP_ID=GROUP_ID, BOT_EMOJI_ID="1", GROUP_LANGUAGE="uk", CAPTCHA_ENABLED=True
+        TOKEN="100:token", DEV_ID=5, GROUP_ID=GROUP_ID, BOT_EMOJI_ID="1", GROUP_LANGUAGE="uk", CAPTCHA_ENABLED=True
     )
     return Config(bot=bot, redis=RedisConfig(HOST="", PORT=0, DB=0))
 
@@ -43,7 +43,7 @@ def telegram() -> FakeTelegram:
 @pytest.fixture
 def bot(telegram: FakeTelegram) -> Bot:
     default = DefaultBotProperties(parse_mode=ParseMode.HTML, link_preview_is_disabled=True)
-    return Bot(token="1:token", session=telegram, default=default)
+    return Bot(token="100:token", session=telegram, default=default)
 
 
 @pytest.fixture

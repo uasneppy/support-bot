@@ -23,6 +23,11 @@ ANN, BOHDAN, DEVELOPER = 7, 8, 5
 NAMES = {ANN: "Ann", BOHDAN: "Bohdan <&>"}
 
 
+class Unlimited(dict[float, Any]):
+    def setdefault(self, key: float, default: Any = None) -> Any:
+        return {}
+
+
 # People who write to the bot and press its buttons, through the whole dispatcher
 class World:
     def __init__(
@@ -57,7 +62,7 @@ class World:
         for middleware in self.dp.message.middleware:
             if isinstance(middleware, ThrottlingMiddleware):
                 middleware.messages.clear()
-                middleware.flagged.clear()
+                middleware.flagged = Unlimited()
         await self.dp.feed_update(self.bot, Update(update_id=self.updates, **event))
 
     def message(self, user_id: int, shown_id: int, **content: Any) -> Message:
@@ -142,3 +147,20 @@ class World:
         stored = await self.commands.get(command.id)
         assert stored is not None
         return stored
+
+    async def questionnaire(self, name: str, *questions: str, intro: str | None = None) -> Command:
+        command = await self.commands.create(name, Kind.QUESTIONS)
+        assert command is not None
+        await self.commands.set_text(command.id, None, "questions", "en", list(questions))
+        if intro:
+            await self.commands.set_text(command.id, None, "text", "en", intro)
+        return await self.publish(command)
+
+    # /join with 🐾 Furry (1 question) and 🎨 Art (3 questions)
+    async def join(self) -> Command:
+        command = await self.commands.create("join", Kind.CHOOSER)
+        assert command is not None
+        await self.commands.set_text(command.id, None, "text", "en", "Which chat?")
+        for title, questions in (("🐾 Furry", ["Fursona?"]), ("🎨 Art", ["Born?", "City?", "Works?"])):
+            await self.commands.add_choice(command.id, Kind.QUESTIONS, {"en": title}, questions={"en": questions})
+        return await self.publish(command)

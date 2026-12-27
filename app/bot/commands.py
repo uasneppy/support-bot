@@ -1,4 +1,5 @@
 import logging
+import re
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError, TelegramBadRequest
@@ -7,6 +8,7 @@ from aiogram.types import (
     BotCommandScopeAllGroupChats,
     BotCommandScopeAllPrivateChats,
     BotCommandScopeChat,
+    Message,
 )
 
 from app.config import Config
@@ -14,6 +16,15 @@ from app.storage import CommandStorage, localized
 from app.texts import DEFAULT_LANGUAGE, SUPPORTED_LANGUAGES, TextMessage
 
 logger = logging.getLogger(__name__)
+COMMAND = re.compile(r"/(\w+)(?:@(\w+))?(?:\s|$)")
+
+
+# "/Join@support_bot now" -> "join"; a command for another bot is not ours
+def command_name(message: Message, bot_username: str | None) -> str | None:
+    match = COMMAND.match(message.text or "")
+    if match is None or (match[2] and match[2].lower() != (bot_username or "").lower()):
+        return None
+    return match[1].lower()
 
 
 def menu(language_code: str, prefix: str, names: list[str]) -> list[BotCommand]:

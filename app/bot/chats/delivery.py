@@ -54,6 +54,16 @@ async def deliver(bot: Bot, users: UserStorage, config: Config, user_data: UserD
             await _send(bot, users, config, user_data, messages)
 
 
+# What was not delivered is in the queue already, and its sender knows. Telegram allows ~20 messages per minute in
+# a group: busy, not broken, the developer is not told
+def report_queued(ex: TopicException | TelegramAPIError, user_id: int, what: str) -> None:
+    if isinstance(ex, TelegramRetryAfter):
+        logger.warning("User %s: %s queued, retry after %s s", user_id, what, ex.retry_after)
+        return
+    logger.warning("User %s: %s queued: %s", user_id, what, type(ex).__name__)
+    raise ex
+
+
 # Creates the topic and sends the queue
 async def flush(bot: Bot, users: UserStorage, config: Config, user_data: UserData) -> None:
     await deliver(bot, users, config, user_data, [])

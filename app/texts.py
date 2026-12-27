@@ -17,6 +17,9 @@ PLACEHOLDERS = {
     "user_information": USER_DETAILS,
     "application_title": {"title"},
     "application_files": {"count"},
+    "form_question": {"number", "total", "question"},
+    "form_files": {"count"},
+    "form_start_again": {"command"},
 }
 
 

@@ -2,8 +2,11 @@ from aiogram import F, Router, flags
 from aiogram.filters import MagicData
 from aiogram.types import CallbackQuery
 
+from app.bot import forms
+from app.bot.forms import FormCallback
 from app.bot.manager import Manager
 from app.bot.run import RunCallback, run
+from app.storage import UserData
 
 # Buttons of the commands made by admins
 router = Router()
@@ -21,3 +24,9 @@ async def handler(call: CallbackQuery, callback_data: RunCallback, manager: Mana
         return
     await call.answer()
     await run(manager, command, choice)
+
+
+@router.callback_query(FormCallback.filter())
+@flags.rate_limit(1)
+async def handler(call: CallbackQuery, callback_data: FormCallback, manager: Manager, user_data: UserData) -> None:
+    await forms.press(manager, user_data, call, callback_data)

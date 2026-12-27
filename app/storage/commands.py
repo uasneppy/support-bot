@@ -72,6 +72,20 @@ class CommandStorage:
             await self._save(command)
         return True
 
+    # False: people can't do without the last version; only an intro of a questionnaire is optional
+    async def remove_text(self, command_id: str, choice_id: str | None, field: str, language: str) -> bool:
+        async with self.lock:
+            command = await self.get(command_id)
+            target = command if command is None or choice_id is None else command.choice(choice_id)
+            if command is None or target is None:
+                return False
+            versions, optional = getattr(target, field), field == "text" and target.kind is Kind.QUESTIONS
+            if len(versions) < 2 and not optional:
+                return False
+            versions.pop(language, None)
+            await self._save(command)
+        return True
+
     async def add_choice(
         self,
         command_id: str,

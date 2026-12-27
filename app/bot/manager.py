@@ -70,6 +70,16 @@ class Manager:
         )
         await self.replace_screen(message)
 
+    # The screen whose button was pressed becomes another one; a new screen if Telegram can't change it any more
+    async def edit_screen(self, message_id: int, text: str, reply_markup: InlineKeyboardMarkup | None = None) -> None:
+        try:
+            await self.bot.edit_message_text(
+                text, chat_id=self.user.id, message_id=message_id, reply_markup=reply_markup
+            )
+        except TelegramBadRequest as ex:
+            if "message is not modified" not in ex.message:
+                await self.send_message(text, reply_markup)
+
     async def replace_screen(self, message: Message) -> None:
         message_id = await self.users.swap_window(self.user.id, message.message_id)
         if not message_id:

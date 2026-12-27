@@ -119,6 +119,20 @@ async def test_files_wait_for_more(world: World) -> None:
     assert files == ["one", "two", "three"]
 
 
+# The album waits for its other pictures before it is handled, the text does not
+async def test_a_text_right_behind_an_album(world: World) -> None:
+    await world.questionnaire("survey", "A?", "B?")
+    await world.say(ANN, "/survey")
+
+    album = asyncio.create_task(world.send_photos(ANN, "one", "two"))
+    await asyncio.sleep(0.002)
+    await asyncio.gather(album, world.say(ANN, "in oil"))
+
+    survey = await form(world)
+    assert survey.position == 0
+    assert [part.file for part in survey.draft] == [True, True, False]
+
+
 async def test_an_old_next_button_skips_nothing(world: World) -> None:
     await world.questionnaire("survey", "A?", "B?", "C?")
     await world.say(ANN, "/survey")

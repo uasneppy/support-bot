@@ -6,7 +6,7 @@ from aiogram.utils.text_decorations import html_decoration
 
 # Telegram counts the text of a message without its formatting
 MESSAGE_LIMIT = 4096
-NUMBER = re.compile(r"\s*(?:\d{1,2}[.)]\s+)?")
+NUMBER = re.compile(r"\s*(?:\d{1,2}[.)](?:\s+|$))?")
 
 
 # Telegram counts in UTF-16 units: an emoji is two of them
@@ -29,6 +29,16 @@ def cut(text: str, entities: list[MessageEntity], start: int, end: int) -> str:
             changed = {"offset": first - start, "length": last - first, "url": entity.url and escape(entity.url)}
             inside.append(entity.model_copy(update=changed))
     return html_decoration.unparse(part, inside)
+
+
+def html(message: Message) -> str:
+    return cut(message.text or "", message.entities or [], 0, units(message.text or ""))
+
+
+# The beginning of a text without its formatting, for a screen with other things
+def excerpt(text: str, limit: int = 200) -> str:
+    plain = " ".join(unescape(re.sub(r"<[^>]*>", "", text)).split())
+    return escape(plain if len(plain) <= limit else plain[:limit].rstrip() + "…")
 
 
 # Non-empty lines of a list; "1." and "1)" are dropped, the bot numbers the questions itself

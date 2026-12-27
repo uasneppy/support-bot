@@ -14,6 +14,8 @@ START_BUTTONS = 10
 class RunCallback(CallbackData, prefix="run"):
     command: str
     choice: str = ""
+    # The language an admin previews the command in
+    preview: str = ""
 
 
 def start_markup(commands: list[Command], language: str) -> Markup | None:
@@ -29,13 +31,13 @@ def start_markup(commands: list[Command], language: str) -> Markup | None:
     return Markup(inline_keyboard=rows) if rows else None
 
 
-def chooser_markup(command: Command, language: str) -> Markup:
+def chooser_markup(command: Command, language: str, preview: str) -> Markup:
     return Markup(
         inline_keyboard=[
             [
                 Button(
                     text=localized(choice.title, language) or "",
-                    callback_data=RunCallback(command=command.id, choice=choice.id).pack(),
+                    callback_data=RunCallback(command=command.id, choice=choice.id, preview=preview).pack(),
                 )
             ]
             for choice in command.choices
@@ -44,15 +46,15 @@ def chooser_markup(command: Command, language: str) -> Markup:
 
 
 # A command, or the choice made in it
-async def run(manager: Manager, command: Command, choice: Choice | None = None) -> None:
+async def run(manager: Manager, command: Command, choice: Choice | None = None, preview: str = "") -> None:
     action = choice or command
-    language = manager.text_message.language_code
+    language = preview or manager.text_message.language_code
     if action.kind is Kind.QUESTIONS:
-        await forms.start(manager, command, choice, language)
+        await forms.start(manager, command, choice, language, preview=bool(preview))
         return
     text = localized(action.text, language) or ""
     if action.kind is Kind.CHOOSER:
-        await manager.answer(text, chooser_markup(command, language))
+        await manager.answer(text, chooser_markup(command, language, preview))
         return
     await manager.answer(text)
     await forms.repeat(manager)

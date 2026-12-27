@@ -8,6 +8,7 @@ from app.bot.chats import relay
 from app.bot.chats.delivery import deliver, queue_entry, queued_message_ids, report_queued
 from app.bot.commands import command_name
 from app.bot.exceptions import TopicException
+from app.bot.handlers.private import editor
 from app.bot.manager import Manager, delete_later
 from app.bot.run import run
 from app.config import Config
@@ -62,6 +63,8 @@ async def incoming(
     user_data: UserData,
     manager: Manager,
 ) -> None:
+    if await editor.take_input(manager, message):
+        return
     name = command_name(message, (await bot.me()).username)
     command = await manager.commands.find(name) if name else None
     if command and command.visible:

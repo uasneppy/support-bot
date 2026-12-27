@@ -1,6 +1,6 @@
 from aiogram import F, Router
 
-from . import callback_query, captcha, command, custom, message, my_chat_member
+from . import callback_query, captcha, command, custom, editor, message, my_chat_member
 
 # The filters of a parent router keep updates from its children (aiogram checks them before propagating)
 router = Router()
@@ -11,6 +11,7 @@ router.my_chat_member.filter(F.chat.type == "private")
 router.include_routers(
     captcha.router,
     command.router,
+    editor.router,
     message.router,
     custom.router,
     callback_query.router,

@@ -222,6 +222,156 @@ form_unsupported = """
 command_unavailable = "Ця послуга більше недоступна. Причину не задокументовано."
 form_over = "Цю анкету закрито."
 
+# The editor of commands, only for admins of the group
+editor_empty = """
+🗂 <b>Реєстр команд</b>
+
+Поки що порожньо. Створіть першу команду."""
+
+editor_list = """
+🗂 <b>Реєстр команд</b>
+
+Оберіть команду, щоб змінити її. Прихованих люди не бачать."""
+
+editor_command = """
+⚙️ <b>/{name}</b> · {kind} · {state}
+
+<b>Опис у меню:</b> {description}
+{content}"""
+
+editor_choices = """
+🔘 <b>Кнопки /{name}</b>
+
+Оберіть кнопку, щоб змінити її."""
+
+editor_choice = """
+🔘 <b>{title}</b> · {kind}
+
+Кнопка команди /{name}
+{content}"""
+
+editor_content_text = "<b>Текст:</b> {text}"
+editor_content_intro = "<b>Вступ:</b> {text}"
+editor_content_questions = "<b>Запитань:</b> {count}"
+editor_content_choices = "<b>Кнопок:</b> {count}"
+
+editor_kind_text = "текст"
+editor_kind_questions = "анкета"
+editor_kind_chooser = "вибір"
+editor_visible = "видима"
+editor_hidden = "прихована"
+
+# Buttons of the editor, plain text
+editor_button_new = "➕ Нова команда"
+editor_button_add = "➕ Додати кнопку"
+editor_button_text = "Текст"
+editor_button_intro = "Вступ"
+editor_button_questions = "Запитання"
+editor_button_choices = "Кнопки"
+editor_button_title = "Назва"
+editor_button_description = "Опис у меню"
+editor_button_rename = "Перейменувати"
+editor_button_preview = "👁 Переглянути"
+editor_button_show = "Показати людям"
+editor_button_hide = "Приховати"
+editor_button_delete = "🗑 Видалити"
+editor_button_remove = "Прибрати цю версію"
+editor_button_back = "← Назад"
+editor_button_cancel = "Скасувати"
+editor_do_text = "Надсилати текст"
+editor_do_questions = "Ставити запитання"
+editor_do_chooser = "Пропонувати вибір кнопками"
+
+editor_ask_name = """
+✏️ <b>Назва команди</b>
+
+До 32 малих латинських літер, цифр і підкреслень, наприклад <code>join</code>."""
+
+editor_ask_kind = """
+⚙️ <b>/{name}</b>
+
+Що має робити ця команда? Потім це не змінити."""
+
+editor_ask_choice_kind = """
+🔘 <b>{title}</b>
+
+Що має робити ця кнопка? Потім це не змінити."""
+
+editor_ask_language = """
+🌐 <b>Мова</b>
+
+Оберіть версію. Заповнені позначено ✓; хто не має своєї версії, бачить іншу."""
+
+editor_ask_text = """
+✏️ <b>Текст</b>
+
+Надішліть текст одним повідомленням. Форматування й посилання збережуться."""
+
+editor_ask_intro = """
+✏️ <b>Вступ</b>
+
+Надішліть текст, який люди побачать перед першим запитанням. Форматування й посилання збережуться."""
+
+editor_ask_questions = """
+✏️ <b>Запитання</b>
+
+Надішліть усі запитання одним повідомленням, кожне з нового рядка. Новий список замінить старий, а нумерую я сам."""
+
+editor_ask_description = """
+✏️ <b>Опис у меню</b>
+
+Надішліть короткий опис для меню команд і для кнопки на початковому екрані."""
+
+editor_ask_title = """
+✏️ <b>Назва кнопки</b>
+
+Надішліть текст кнопки, до 64 символів. Емодзі дозволено."""
+
+editor_version = "<b>Версія:</b> {language}"
+editor_current = "<b>Зараз:</b> {value}"
+editor_current_above = "Поточна версія — у повідомленні вище."
+
+editor_delete_command = """
+🗑 <b>Видалити /{name}?</b>
+
+Відновити не вийде. Хто вже заповнює її анкету, зможе закінчити."""
+
+editor_delete_choice = """
+🗑 <b>Видалити кнопку «{title}»?</b>
+
+Відновити не вийде."""
+
+editor_cancelled = """
+🗂 <b>Редагування зупинено</b>
+
+Нічого не змінено. Реєстр: /commands"""
+
+editor_gone = "Цього вже немає. Хтось видалив раніше."
+editor_text_only = "Надішліть це текстовим повідомленням."
+editor_use_buttons = "Скористайтеся кнопками вище."
+editor_bad_name = "Назва не підходить. Лише малі латинські літери, цифри й підкреслення, до 32."
+editor_name_reserved = "/{name} зарезервовано для моїх потреб. Оберіть іншу назву."
+editor_name_taken = "/{name} вже є в реєстрі. Оберіть іншу назву."
+editor_too_long = "Задовго. Обмеження — {limit} символів."
+editor_too_many_questions = "Забагато запитань. Обмеження — {limit}."
+editor_long_question = "Запитання {number} задовге. Обмеження — {limit} символів."
+editor_no_questions = "Тут немає жодного запитання."
+
+# Pop-ups of the editor, without formatting
+editor_denied = "Доступ заборонено. Команди змінюють лише адміністратори групи."
+editor_too_many = "Обмеження — {limit}. Спершу щось видаліть."
+editor_last_button = "Остання кнопка видимої команди залишається. Спершу приховайте команду."
+editor_incomplete = "Ще не готово. Бракує: {missing}."
+editor_missing_description = "опис у меню"
+editor_missing_text = "текст"
+editor_missing_questions = "запитання"
+editor_missing_choices = "кнопки"
+
+form_preview_sent = """
+👁 <b>Кінець перегляду</b>
+
+До групи нічого не надіслано. Реєстр: /commands"""
+
 # A questionnaire sent to the topic, and its copy in the person's chat
 application_title = "📋 <b>Анкета:</b> {title}"
 application_files = "📎 <i>Файлів нижче: {count}</i>"

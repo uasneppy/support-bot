@@ -4,7 +4,7 @@ from contextlib import suppress
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError, TelegramBadRequest, TelegramForbiddenError
-from aiogram.types import ChatMemberAdministrator, Message
+from aiogram.types import ChatMemberAdministrator, ChatMemberOwner, Message
 from aiogram.utils.markdown import hbold, hlink
 
 from app.bot.exceptions import CreateForumTopicException, NotAForumException, NotEnoughRightsException
@@ -29,6 +29,16 @@ async def check_group(bot: Bot, config: Config) -> None:
         raise ValueError(f"BOT_GROUP_ID {group_id}: the bot needs to be an admin that can manage topics")
     if not member.can_delete_messages or not member.can_pin_messages:
         logger.warning("Group %s: without the rights to delete and pin messages /delete and pins don't work", group_id)
+
+
+# Asked every time: a removed admin loses the access at once. No answer from Telegram is a no
+async def is_group_admin(bot: Bot, config: Config, user_id: int) -> bool:
+    try:
+        member = await bot.get_chat_member(config.bot.GROUP_ID, user_id)
+    except TelegramAPIError as ex:
+        logger.warning("User %s: rights in the group not checked: %r", user_id, ex)
+        return False
+    return isinstance(member, ChatMemberOwner | ChatMemberAdministrator)
 
 
 # Only under delivery's user lock; re-read: the delivery just before may have created the topic

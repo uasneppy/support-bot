@@ -58,9 +58,11 @@ class Taken(Enum):
     EXPIRED = auto()
 
 
-async def start(manager: Manager, command: Command, choice: Choice | None, language: str) -> None:
+async def start(
+    manager: Manager, command: Command, choice: Choice | None, language: str, *, preview: bool = False
+) -> None:
     async with _lock(manager.user.id):
-        await _start(manager, command, choice, language)
+        await _start(manager, command, choice, language, preview)
 
 
 async def drop(manager: Manager) -> bool:
@@ -169,6 +171,10 @@ async def press(manager: Manager, user_data: UserData, call: CallbackQuery, data
             form.changing = data.index
             await _delete(manager, form.screen.pop())
             await _show(manager, form)
+        elif data.action == "send" and form.preview:
+            await manager.users.clear_form(manager.user.id)
+            await _edit(manager, form.screen[-1], "form_preview_sent", None)
+            return
         elif data.action == "send":
             await _submit(manager, form)
     if data.action == "send":
@@ -183,7 +189,7 @@ async def _is_reply_to_admin(manager: Manager, message: Message) -> bool:
     return link is not None and link[0] == manager.config.bot.GROUP_ID
 
 
-async def _start(manager: Manager, command: Command, choice: Choice | None, language: str) -> None:
+async def _start(manager: Manager, command: Command, choice: Choice | None, language: str, preview: bool) -> None:
     action = choice or command
     form = Form(
         token=secrets.token_hex(4),
@@ -192,6 +198,7 @@ async def _start(manager: Manager, command: Command, choice: Choice | None, lang
         title=(localized(choice.title, language) or "") if choice else f"/{command.name}",
         language=language,
         questions=localized(action.questions, language) or [],
+        preview=preview,
         updated_at=time.time(),
     )
     if intro := localized(action.text, language):
@@ -202,12 +209,14 @@ async def _start(manager: Manager, command: Command, choice: Choice | None, lang
 async def _restart(manager: Manager, call: CallbackQuery, form: Form) -> None:
     command = await manager.commands.get(form.command_id)
     choice = command.choice(form.choice_id) if command and form.choice_id else None
-    if command is None or not command.visible or (form.choice_id and choice is None):
+    hidden = command is None or not (command.visible or form.preview)
+    if command is None or hidden or (form.choice_id and choice is None):
         await call.answer(manager.text_message.get("command_unavailable"), show_alert=True)
         return
     await call.answer()
     await _clear_screen(manager, form)
-    await _start(manager, command, choice, manager.text_message.language_code)
+    language = form.language if form.preview else manager.text_message.language_code
+    await _start(manager, command, choice, language, form.preview)
 
 
 async def _accept(manager: Manager, form: Form) -> None:

@@ -85,7 +85,10 @@ async def test_answers_sent_at_once_keep_their_order(world: World) -> None:
 
 
 async def test_a_command_and_an_answer_sent_at_once(world: World) -> None:
-    await world.questionnaire("survey", "A?", "B?")
+    await world.questionnaire("survey", "A?", "B?", intro="Hello")
+    await world.bot.me()
+    # The intro is still on its way when the answer comes
+    world.telegram.delays = [0.02]
 
     await asyncio.gather(world.say(ANN, "/survey"), world.say(ANN, "a"))
 
@@ -124,8 +127,23 @@ async def test_an_old_next_button_skips_nothing(world: World) -> None:
 
     await world.press(ANN, *button)
     await world.press(ANN, *button)
+    await world.send_photos(ANN, "two")
+    await world.press(ANN, *button)
 
     assert (await form(world)).position == 1
+
+
+async def test_a_button_and_a_message_at_once(world: World) -> None:
+    await world.questionnaire("survey", "A?", "B?")
+    await world.say(ANN, "/survey")
+    await world.send_photos(ANN, "one")
+    world.telegram.delays = [0.02]
+
+    await asyncio.gather(world.tap(ANN, NEXT), world.say(ANN, "b"))
+
+    first, second = (await form(world)).answers
+    assert [part.file for part in first] == [True]
+    assert [part.html for part in second] == [["b"]]
 
 
 async def test_one_answer_is_given_again(world: World) -> None:

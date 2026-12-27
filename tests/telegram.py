@@ -1,3 +1,4 @@
+import asyncio
 from collections import defaultdict
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
@@ -65,6 +66,8 @@ class FakeTelegram(BaseSession):
     alerts: list[str] = field(default_factory=list)
     failures: list[tuple[type[TelegramMethod[Any]], Exception]] = field(default_factory=list)
     last_id: int = 0
+    # Seconds the next calls take: other updates are handled meanwhile
+    delays: list[float] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         super().__init__()
@@ -89,6 +92,7 @@ class FakeTelegram(BaseSession):
         return [shown.text for shown in self.chats[chat_id].values() if thread_id in (None, shown.thread_id)]
 
     async def make_request(self, bot: Bot, method: TelegramMethod[Any], timeout: int | None = None) -> Any:
+        await asyncio.sleep(self.delays.pop(0) if self.delays else 0)
         for index, (kind, error) in enumerate(self.failures):
             if isinstance(method, kind):
                 del self.failures[index]

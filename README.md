@@ -14,6 +14,7 @@ Based on [nessshon/support-bot](https://github.com/nessshon/support-bot) 2.2.0, 
 **Features**:
 * **Both ways.** Messages, edits, replies and reactions reach the other side; forwards keep their source.
 * **Delivery.** Undelivered messages are queued and sent later, in order; albums stay albums.
+* **Custom commands.** Admins make commands such as `/join` in Telegram: a set text, a questionnaire or a choice of buttons.
 * **Control.** Block a user, turn on silent mode for a topic, see the user's details. New users pass a captcha unless it is turned off.
 * **Languages.** A file per language in [locales](locales); users pick theirs, the group has its own.
 
@@ -40,8 +41,31 @@ In the chat with the bot:
 * `/start` - Restart the bot.
 * `/delete` - Delete a message. Reply with it to your own message up to 48 hours old.
 * `/language` - Change the language (only with more than one language).
+* `/cancel` - Stop the questionnaire or the editing of a command.
+* `/commands` - Edit the [custom commands](#custom-commands). Only for admins of the group.
 
 A message deleted by hand stays on the other side: Telegram doesn't tell bots. Use `/delete`.
+
+### Custom commands
+
+An admin of the group sends `/commands` to the bot in the private chat and edits everything there with buttons. The
+commands work in private chats only. There are three kinds:
+
+* **Text.** The bot replies with a set text.
+* **Questionnaire.** The bot asks questions one by one, the person checks the answers and sends them. The answers come to
+  the person's topic as one post, with the photos and files right after it.
+* **Choice of buttons.** For example, `/join` asks "Which group do you want to join?", and every button sends its own
+  text or starts its own questionnaire.
+
+A new command is hidden until you press **Show to people**; **Preview** shows it as people will see it and sends nothing to
+the group. Visible commands are in the bot's menu, and the first 10 are also buttons on the start screen. Changes apply at
+once, without a restart.
+
+Every text can be filled in for each language of the bot. One language is enough: people without their own version see
+another one.
+
+An unfinished questionnaire survives a restart and expires after 3 days without an answer. The commands are stored only in
+Redis, in the `redis/data` folder: keep it when you move the bot to another server.
 
 ## Usage
 
@@ -123,6 +147,14 @@ Here is a comprehensive reference guide for the environment variables used in th
 
 We welcome your contributions! If you have ideas for improvement or have identified a bug, please create an issue or
 submit a pull request.
+
+The checks, with Python 3.12 (the tests need neither Telegram nor Redis):
+
+```bash
+pip install --upgrade pip
+pip install -r requirements.txt --group dev
+ruff check . && ruff format --check . && mypy app tests && pytest
+```
 
 ## License
 

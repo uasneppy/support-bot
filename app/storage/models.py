@@ -92,3 +92,56 @@ class Command:
         if self.kind is Kind.CHOOSER:
             needed["choices"] = self.choices
         return [name for name, value in needed.items() if not value]
+
+
+# A questionnaire left for longer is dropped, the next message goes to admins
+FORM_TTL = 3 * 24 * 60 * 60
+
+
+# One message of an answer: a text in parts, or a file, which stays in the person's chat until it is sent
+@dataclass
+class Part:
+    id: int
+    html: list[str]
+    file: bool = False
+    forwarded: bool = False
+
+
+# A questionnaire being filled in, with the questions as they were when it began
+@dataclass
+class Form:
+    # Buttons of an earlier questionnaire have another one
+    token: str
+    command_id: str
+    choice_id: str | None
+    title: str
+    # The questions are in it; the bot's own words follow the person's language
+    language: str
+    questions: list[str]
+    answers: list[list[Part]] = field(default_factory=list)
+    # The answer being given: files wait here for more files
+    draft: list[Part] = field(default_factory=list)
+    # The question answered again, its old answer stays until there is a new one
+    changing: int | None = None
+    preview: bool = False
+    # "Send more or go on" under the files
+    hint: int | None = None
+    # The messages of the check screen, the last one has the buttons
+    screen: list[int] = field(default_factory=list)
+    updated_at: float = 0
+
+    @classmethod
+    def from_record(cls, record: dict[str, Any]) -> Self:
+        answers = [[Part(**part) for part in answer] for answer in record["answers"]]
+        return cls(**{**record, "answers": answers, "draft": [Part(**part) for part in record["draft"]]})
+
+    @property
+    def position(self) -> int:
+        return len(self.answers) if self.changing is None else self.changing
+
+    @property
+    def at_check(self) -> bool:
+        return self.position == len(self.questions)
+
+    def expired(self, now: float) -> bool:
+        return now - self.updated_at > FORM_TTL

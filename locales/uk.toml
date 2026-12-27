@@ -151,6 +151,10 @@ message_not_sent = """
 
 Telegram не прийняв повідомлення."""
 
+# A questionnaire sent to the topic, and its copy in the person's chat
+application_title = "📋 <b>Анкета:</b> {title}"
+application_files = "📎 <i>Файлів нижче: {count}</i>"
+
 # Values in the user's details
 value_yes = "так"
 value_no = "ні"

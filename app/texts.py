@@ -15,6 +15,8 @@ PLACEHOLDERS = {
     "user_restarted_bot": USER_DETAILS,
     "user_stopped_bot": USER_DETAILS,
     "user_information": USER_DETAILS,
+    "application_title": {"title"},
+    "application_files": {"count"},
 }
 
 

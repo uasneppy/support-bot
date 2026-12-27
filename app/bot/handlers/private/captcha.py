@@ -6,7 +6,7 @@ from aiogram.types import Message
 
 from app import captcha
 from app.bot.chats.delivery import flush
-from app.bot.handlers.private.message import send_to_topic
+from app.bot.handlers.private.message import incoming
 from app.bot.handlers.private.windows import Window
 from app.bot.manager import Manager, safe_delete
 from app.config import Config
@@ -31,7 +31,7 @@ async def handler(
     user_data = await users.get_user(user_data.id) or user_data
     if user_data.is_verified:
         if not user_data.is_banned:
-            await send_to_topic(message, album or [message], bot, config, users, user_data, manager)
+            await incoming(message, album or [message], bot, config, users, user_data, manager)
         return
 
     for m in album or [message]:

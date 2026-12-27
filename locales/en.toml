@@ -151,6 +151,231 @@ message_not_sent = """
 
 Telegram did not accept the message."""
 
+# A questionnaire. The buttons are plain text
+form_question = """
+<b>{number} of {total}</b>
+
+{question}"""
+
+form_cancel_hint = "<i>/cancel stops the questionnaire.</i>"
+
+form_files = """
+📎 <b>Exhibits received: {count}</b>
+
+Send more, or go on."""
+
+form_check = """
+🔎 <b>Final inspection</b>
+
+Check your answers above. To correct one, edit your message or use the button. Nothing reaches the supervisors until you send it."""
+
+form_pick = """
+✏️ <b>Correction</b>
+
+Which answer needs it?"""
+
+form_next = "Next"
+form_keep = "Keep the old answer"
+form_send = "Send"
+form_change = "Change an answer"
+form_restart = "Start over"
+form_back = "Back"
+
+form_sent = """
+✅ <b>Application filed</b>
+
+The supervisors will read it when they can."""
+
+form_cancelled = """
+🗑 <b>Questionnaire discarded</b>
+
+Your answers were not passed on. The supervisors still take ordinary messages."""
+
+nothing_to_cancel = """
+🗂 <b>Nothing to cancel</b>
+
+There is no questionnaire in progress."""
+
+form_expired = """
+⌛ <b>The questionnaire expired</b>
+
+Three days passed without an answer. Your last message went to the supervisors as an ordinary one."""
+
+form_start_again = "To begin again, send /{command}"
+
+form_not_sent = """
+⚠️ <b>Message not passed on</b>
+
+All questions are answered. Send the application or /cancel it, then write to the supervisors."""
+
+form_unknown_command = """
+⚠️ <b>No such command</b>
+
+It was not recorded as an answer."""
+
+form_unsupported = """
+⚠️ <b>Not accepted</b>
+
+I cannot attach this. Send text, a photo or a file."""
+
+# Pop-ups, without formatting
+command_unavailable = "This service is no longer available. No reason was filed."
+form_over = "This questionnaire is closed."
+
+# The editor of commands, only for admins of the group
+editor_empty = """
+🗂 <b>Registry of commands</b>
+
+Nothing is registered yet. Create the first command."""
+
+editor_list = """
+🗂 <b>Registry of commands</b>
+
+Select a command to change it. People do not see the hidden ones."""
+
+editor_command = """
+⚙️ <b>/{name}</b> · {kind} · {state}
+
+<b>Menu description:</b> {description}
+{content}"""
+
+editor_choices = """
+🔘 <b>Buttons of /{name}</b>
+
+Select a button to change it."""
+
+editor_choice = """
+🔘 <b>{title}</b> · {kind}
+
+A button of /{name}
+{content}"""
+
+editor_content_text = "<b>Text:</b> {text}"
+editor_content_intro = "<b>Intro:</b> {text}"
+editor_content_questions = "<b>Questions:</b> {count}"
+editor_content_choices = "<b>Buttons:</b> {count}"
+
+editor_kind_text = "text"
+editor_kind_questions = "questionnaire"
+editor_kind_chooser = "chooser"
+editor_visible = "visible"
+editor_hidden = "hidden"
+
+# Buttons of the editor, plain text
+editor_button_new = "➕ New command"
+editor_button_add = "➕ Add a button"
+editor_button_text = "Text"
+editor_button_intro = "Intro"
+editor_button_questions = "Questions"
+editor_button_choices = "Buttons"
+editor_button_title = "Title"
+editor_button_description = "Menu description"
+editor_button_rename = "Rename"
+editor_button_preview = "👁 Preview"
+editor_button_show = "Show to people"
+editor_button_hide = "Hide"
+editor_button_delete = "🗑 Delete"
+editor_button_remove = "Remove this version"
+editor_button_back = "← Back"
+editor_button_cancel = "Cancel"
+editor_do_text = "Send a text"
+editor_do_questions = "Ask questions"
+editor_do_chooser = "Offer a choice of buttons"
+
+editor_ask_name = """
+✏️ <b>Command name</b>
+
+Up to 32 small Latin letters, digits and underscores, such as <code>join</code>."""
+
+editor_ask_kind = """
+⚙️ <b>/{name}</b>
+
+What should this command do? This cannot be changed later."""
+
+editor_ask_choice_kind = """
+🔘 <b>{title}</b>
+
+What should this button do? This cannot be changed later."""
+
+editor_ask_language = """
+🌐 <b>Language</b>
+
+Select a version. The ones marked ✓ are filled in; people without their own version see another one."""
+
+editor_ask_text = """
+✏️ <b>Text</b>
+
+Send the text in one message. Formatting and links are kept."""
+
+editor_ask_intro = """
+✏️ <b>Intro</b>
+
+Send the text people see before the first question. Formatting and links are kept."""
+
+editor_ask_questions = """
+✏️ <b>Questions</b>
+
+Send all the questions in one message, one per line. The new list replaces the old one, and I number them myself."""
+
+editor_ask_description = """
+✏️ <b>Menu description</b>
+
+Send a short description for the menu of commands and for the button on the start screen."""
+
+editor_ask_title = """
+✏️ <b>Button title</b>
+
+Send the text of the button, up to 64 characters. Emoji are allowed."""
+
+editor_version = "<b>Version:</b> {language}"
+editor_current = "<b>Now:</b> {value}"
+editor_current_above = "The current version is in the message above."
+
+editor_delete_command = """
+🗑 <b>Delete /{name}?</b>
+
+It cannot be restored. People who are filling in its questionnaire can still finish."""
+
+editor_delete_choice = """
+🗑 <b>Delete the button “{title}”?</b>
+
+It cannot be restored."""
+
+editor_cancelled = """
+🗂 <b>Editing stopped</b>
+
+What was saved before remains on file. The registry: /commands"""
+
+editor_gone = "It no longer exists. Someone has already deleted it."
+editor_text_only = "Send it as a text message."
+editor_use_buttons = "Use the buttons above."
+editor_bad_name = "Not a valid name. Only small Latin letters, digits and underscores, up to 32."
+editor_name_reserved = "/{name} is reserved for my own needs. Choose another name."
+editor_name_taken = "/{name} is already registered. Choose another name."
+editor_too_long = "Too long. The limit is {limit} characters."
+editor_too_many_questions = "Too many questions. The limit is {limit}."
+editor_long_question = "Question {number} is too long. The limit is {limit} characters."
+editor_no_questions = "There is not a single question here."
+
+# Pop-ups of the editor, without formatting
+editor_denied = "Access denied. Only admins of the group change commands."
+editor_too_many = "The limit is {limit}. Delete something first."
+editor_last_button = "The last button of a visible command stays. Hide the command first."
+editor_incomplete = "Not ready. Missing: {missing}."
+editor_missing_description = "menu description"
+editor_missing_text = "text"
+editor_missing_questions = "questions"
+editor_missing_choices = "buttons"
+
+form_preview_sent = """
+👁 <b>End of the preview</b>
+
+Nothing was sent to the group. The registry: /commands"""
+
+# A questionnaire sent to the topic, and its copy in the person's chat
+application_title = "📋 <b>Application:</b> {title}"
+application_files = "📎 <i>Files below: {count}</i>"
+
 # Values in the user's details
 value_yes = "yes"
 value_no = "no"

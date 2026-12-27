@@ -8,6 +8,7 @@ from aiogram.utils.markdown import hbold
 
 from app import captcha
 from app.bot.manager import Manager
+from app.bot.run import start_markup
 from app.texts import SUPPORTED_LANGUAGES
 
 
@@ -32,7 +33,8 @@ class Window:
     async def main_menu(manager: Manager) -> None:
         text = manager.text_message.get("main_menu")
         text = text.format(full_name=hbold(manager.user.full_name))
-        await manager.send_message(text)
+        commands = await manager.commands.visible()
+        await manager.send_message(text, reply_markup=start_markup(commands, manager.text_message.language_code))
 
     @staticmethod
     async def change_language(manager: Manager) -> None:

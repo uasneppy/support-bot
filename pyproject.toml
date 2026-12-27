@@ -11,9 +11,21 @@ license = "MIT"
 
 [dependency-groups]
 dev = [
+    "fakeredis==2.42.0",
     "mypy==2.4.0",
+    "pytest==9.2.0",
+    "pytest-asyncio==1.5.0",
     "ruff==0.17.1",
+    "types-cachetools==7.0.0.20260713",
 ]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+# aiogram routers are attached to one dispatcher for good, so the tests share it and its loop
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
 
 [tool.ruff]
 target-version = "py312"
@@ -64,6 +76,8 @@ ignore = [
 "__init__.py" = ["F401"]
 # Every handler in a module is named `handler`, the router decorator registers it
 "app/bot/handlers/**" = ["F811"]
+# Tokens made up for the tests
+"tests/**" = ["S105", "S106"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["app"]
@@ -83,5 +97,5 @@ disable_error_code = ["no-redef"]
 
 [[tool.mypy.overrides]]
 # redis-py types its commands as `Awaitable[T] | T` for both sync and async clients
-module = ["app.__main__", "app.storage.users"]
+module = ["app.__main__", "app.storage.commands", "app.storage.users"]
 disable_error_code = ["misc"]

@@ -2,6 +2,7 @@ from aiogram import F, Router, flags
 from aiogram.filters import MagicData
 from aiogram.types import CallbackQuery
 
+from app.bot import forms
 from app.bot.handlers.private.windows import Window
 from app.bot.manager import Manager
 from app.storage import UserData, UserStorage
@@ -19,6 +20,7 @@ async def handler(call: CallbackQuery, manager: Manager, users: UserStorage, use
         manager.text_message.language_code = call.data
         if user_data.is_verified:
             await Window.main_menu(manager)
+            await forms.repeat(manager)
         else:
             await Window.captcha(manager)
 

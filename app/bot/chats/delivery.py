@@ -1,7 +1,6 @@
 import asyncio
 import logging
 from itertools import groupby
-from weakref import WeakValueDictionary
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError, TelegramBadRequest, TelegramRetryAfter
@@ -10,6 +9,7 @@ from aiogram.types import Message
 from app.bot.chats import relay
 from app.bot.chats.topic import get_or_create_topic
 from app.bot.exceptions import TopicException
+from app.bot.locks import UserLocks
 from app.config import Config
 from app.storage import UserData, UserStorage
 
@@ -21,17 +21,11 @@ RETRY_PAUSE = 3
 CHUNK = 100
 
 # The handler and the background retry must not send one queue twice or create two topics
-_locks: WeakValueDictionary[int, asyncio.Lock] = WeakValueDictionary()
+_lock = UserLocks()
 
 
-def _lock(user_id: int) -> asyncio.Lock:
-    lock = _locks.get(user_id)
-    if lock is None:
-        lock = _locks[user_id] = asyncio.Lock()
-    return lock
-
-
-# A queued message has only its ID left, so its kind goes with it: a forwarded one is forwarded again
+# A queued message has only its ID left, so its kind goes with it: a forwarded one is forwarded again.
+# Applications are queued by UserStorage.submit_form
 def queue_entry(message: Message) -> str:
     return f"{message.message_id}:f" if message.forward_origin else str(message.message_id)
 
@@ -60,6 +54,16 @@ async def deliver(bot: Bot, users: UserStorage, config: Config, user_data: UserD
             await _send(bot, users, config, user_data, messages)
 
 
+# What was not delivered is in the queue already, and its sender knows. Telegram allows ~20 messages per minute in
+# a group: busy, not broken, the developer is not told
+def report_queued(ex: TopicException | TelegramAPIError, user_id: int, what: str) -> None:
+    if isinstance(ex, TelegramRetryAfter):
+        logger.warning("User %s: %s queued, retry after %s s", user_id, what, ex.retry_after)
+        return
+    logger.warning("User %s: %s queued: %s", user_id, what, type(ex).__name__)
+    raise ex
+
+
 # Creates the topic and sends the queue
 async def flush(bot: Bot, users: UserStorage, config: Config, user_data: UserData) -> None:
     await deliver(bot, users, config, user_data, [])
@@ -68,24 +72,65 @@ async def flush(bot: Bot, users: UserStorage, config: Config, user_data: UserDat
 async def _send(bot: Bot, users: UserStorage, config: Config, user_data: UserData, messages: list[Message]) -> None:
     group_id, thread_id = config.bot.GROUP_ID, user_data.message_thread_id
     queue = sorted(await users.queue_get(user_data.id), key=_entry_message_id)
-    for forwarded, run in groupby(queue, key=lambda entry: entry.endswith(":f")):
+    for kind, run in groupby(queue, key=lambda entry: entry.partition(":")[2]):
         entries = list(run)
+        if kind == "a":
+            for entry in entries:
+                await _send_application(bot, users, user_data, group_id, _entry_message_id(entry))
+                await users.queue_remove(user_data.id, [entry])
+            continue
         for i in range(0, len(entries), CHUNK):
             chunk = entries[i : i + CHUNK]
             message_ids = [_entry_message_id(entry) for entry in chunk]
-            try:
-                await relay.copy_ids(bot, users, user_data.id, message_ids, group_id, thread_id, forwarded=forwarded)
-            except TelegramBadRequest as ex:
-                # All deleted by the user (checked live, copy and forward): dropped, or the chunk would block the queue
-                if "there are no messages to forward" not in ex.message:
-                    raise
-                logger.warning("User %s: %s queued message(s) were deleted", user_data.id, len(chunk))
+            await _copy(bot, users, user_data, group_id, message_ids, forwarded=kind == "f")
             # Removed chunk by chunk: a failure later does not send this chunk again
             await users.queue_remove(user_data.id, chunk)
     if queue:
         logger.info("User %s: %s queued message(s) delivered", user_data.id, len(queue))
     if messages:
         await relay.send(bot, users, messages, group_id, thread_id)
+
+
+async def _copy(
+    bot: Bot,
+    users: UserStorage,
+    user_data: UserData,
+    group_id: int,
+    message_ids: list[int],
+    *,
+    forwarded: bool,
+    final: bool = False,
+) -> None:
+    thread_id = user_data.message_thread_id
+    try:
+        await relay.copy_ids(
+            bot, users, user_data.id, message_ids, group_id, thread_id, forwarded=forwarded, final=final
+        )
+    except TelegramBadRequest as ex:
+        # All deleted by the user (checked live, copy and forward): dropped, or the chunk would block the queue
+        if "there are no messages to forward" not in ex.message:
+            raise
+        logger.warning("User %s: %s queued message(s) were deleted", user_data.id, len(message_ids))
+
+
+# The steps are made in chats/application.py; each one done is stored, so a failure repeats nothing
+async def _send_application(bot: Bot, users: UserStorage, user_data: UserData, group_id: int, entry_id: int) -> None:
+    application = await users.get_application(user_data.id, entry_id)
+    if application is None:
+        return
+    # The topic was deleted with what had been sent there: all of it again
+    if application["thread_id"] != user_data.message_thread_id:
+        application |= {"thread_id": user_data.message_thread_id, "done": 0}
+    for step in application["steps"][application["done"] :]:
+        if "html" in step:
+            sent = await bot.send_message(group_id, step["html"], message_thread_id=user_data.message_thread_id)
+            # A reply and a reaction to the post reach the person's copy
+            if step["copy"] is not None:
+                await users.add_links(user_data.id, [step["copy"]], group_id, [sent.message_id])
+        else:
+            await _copy(bot, users, user_data, group_id, step["ids"], forwarded=step["forwarded"], final=True)
+        application["done"] += 1
+        await users.set_application(user_data.id, entry_id, application)
 
 
 async def retry_queues(bot: Bot, users: UserStorage, config: Config) -> None:
